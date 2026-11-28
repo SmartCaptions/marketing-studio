@@ -222,8 +222,8 @@ export const RemotionRoot: React.FC = () => {
           return {durationInFrames: Math.max(30, totalFrames)};
         }}
       />
-      {/* Thumbnail — 1280×720 static card for YouTube / social.
-          renderStill via scripts/render-thumbnail.mjs */}
+      {/* Thumbnail — the Reel/Short cover (9:16) and its 16:9 YouTube variant.
+          renderStill via scripts/render-thumbnail.mjs, which fills in `image` */}
       <Composition
         id="Thumbnail"
         component={Thumbnail}
@@ -236,6 +236,22 @@ export const RemotionRoot: React.FC = () => {
           brandId: "smartcaptions",
           title: "AI Captions for Premiere Pro",
           language: "en" as const,
+          image: "",
+        }}
+      />
+      <Composition
+        id="ThumbnailPortrait"
+        component={Thumbnail}
+        durationInFrames={1}
+        fps={30}
+        width={1080}
+        height={1920}
+        schema={thumbnailSchema}
+        defaultProps={{
+          brandId: "smartcaptions",
+          title: "AI Captions for Premiere Pro",
+          language: "en" as const,
+          image: "",
         }}
       />
     </>
