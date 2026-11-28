@@ -340,8 +340,9 @@ function igPack(items) {
     [
       '# Instagram Reel covers',
       '',
-      `${reels.length} Reels, newest first (the order of the profile grid). For each one: open the Reel on`,
-      'your profile → ⋯ → Edit → Edit cover → Add from camera roll → pick the file below → Done → Done.',
+      `${reels.length} Reels, newest first. Picture posts (carousels) sit between them on the grid and are not`,
+      'listed, so find each Reel by its date and first words. For each one: open the Reel on your profile',
+      '→ ⋯ → Edit → Edit cover → Add from camera roll → pick the file below → Done → Done.',
       'The covers are 9:16; the grid shows their middle 4:5, where the hook and the logo sit.',
       '',
       '| # | Posted | Caption starts | File | Done |',
