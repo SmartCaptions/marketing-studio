@@ -18,10 +18,11 @@ new cover made, how many Shorts show it live, and what still waits on the owner.
   (Hebrew and English), look at them full size and cropped to the middle 4:5 at ~360 px wide, then
   delete the local cover files in `~/.local/share/smartcaptions-thumbnails/covers/` and run `render`
   again so every post gets the new look.
-- Every step but `auth` and `compare` needs Postiz's post list as a JSON file (`--posts`). Get it
-  from the Postiz MCP `postsListTool` from 2026-06-01 to today (save the result to a file), or ask
-  the owner for a `GET /posts` export. `status` prints how many Reels and Shorts it found; a count
-  lower than the last run's means the list is short. BrAInd's database
+- Every step but `auth` and `compare` needs Postiz's post list. When the Postiz MCP `postsListTool`
+  is available, save its list from 2026-06-01 to today to a file and pass it as `--posts`; otherwise
+  the script uses the last list it was given and prints its age. Without any list, say so and ask the
+  owner for one: BrAInd's database alone gives wrong counts (it holds carousels, and posts Postiz
+  failed to publish). BrAInd's database
   (`~/.local/share/braind/braind.db`) maps each post to its idea, hook, stills and video.
 - New posts get their cover in BrAInd itself (`braind-web/lib/factory/jobs.ts`, `makeCover`), when
   the draft is made and again on "Approve & schedule". When a new post shows no cover, read the
@@ -31,8 +32,9 @@ new cover made, how many Shorts show it live, and what still waits on the owner.
 
 - You never schedule, publish, delete or repost a post, and never change a post's text. The only
   change you make to a published post is its thumbnail.
-- You never type, read out or print passwords, one-time codes, API keys or tokens. The YouTube
-  credentials live in `~/.config/smartcaptions-thumbnails/`; leave them there.
+- You never open `.env` files or credential files, and never type, read out or print passwords,
+  one-time codes, API keys or tokens. The YouTube credentials live in
+  `~/.config/smartcaptions-thumbnails/`; leave them there.
 - Two steps are the owner's, and you ask for each once, with exact steps:
   - **YouTube sign-in (once).** In Google Cloud Console, in a project the owner picks: enable the
     YouTube Data API v3; set up the OAuth consent screen (External, Testing, add the owner's Google

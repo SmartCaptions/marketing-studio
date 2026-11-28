@@ -18,8 +18,9 @@
  *
  * Options:
  *   --posts <file>  Postiz's post list as JSON: the public API's GET /posts answer ({posts: [...]})
- *                   or the Postiz MCP postsListTool output ({output: {posts: [...]}}). Required by
- *                   every step except auth and compare. Only PUBLISHED Instagram/YouTube posts count.
+ *                   or the Postiz MCP postsListTool output ({output: {posts: [...]}}). Every step
+ *                   except auth and compare needs one; without --posts, the last list given is used
+ *                   (and its age printed). Only PUBLISHED Instagram/YouTube posts count.
  *   --db <file>     BrAInd's database (default ~/.local/share/braind/braind.db)
  *   --out <dir>     Covers and state (default ~/.local/share/smartcaptions-thumbnails)
  *   --pack <dir>    Instagram pack folder (default: OneDrive "SmartCaptions covers/instagram")
@@ -29,7 +30,7 @@
  * token.json written by `auth`, both mode 600). They are never printed.
  */
 import {execFileSync} from 'node:child_process';
-import {chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
+import {chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import {createServer} from 'node:http';
 import {homedir} from 'node:os';
 import {dirname, join, resolve} from 'node:path';
@@ -66,7 +67,9 @@ const isVideo = (file) => /\.(mp4|mov|webm)$/i.test(file ?? '');
 
 /** Every published Instagram Reel and YouTube Short that BrAInd made, newest first */
 async function publishedVideos() {
-  const file = opt('--posts');
+  // The last list given is kept, so a later run without --posts still works and says how old it is
+  const saved = join(OUT, 'posts.json');
+  const file = opt('--posts') ?? (existsSync(saved) ? saved : null);
   if (!file) fail('--posts <file> is required: save Postiz\'s post list (postsListTool, or GET /posts) as JSON first.');
   let parsed;
   try {
@@ -76,6 +79,13 @@ async function publishedVideos() {
   }
   const posts = parsed.posts ?? parsed.output?.posts;
   if (!Array.isArray(posts)) fail(`${file} holds no "posts" list.`);
+  if (file === saved) {
+    const hours = Math.round((Date.now() - statSync(saved).mtimeMs) / 3_600_000);
+    console.log(`thumbnails: using the post list saved ${hours} hours ago; pass --posts with a fresh one to include newer posts.`);
+  } else {
+    mkdirSync(OUT, {recursive: true});
+    copyFileSync(file, saved);
+  }
   // node:sqlite prints an "experimental" warning on load; it says nothing about this run
   const emit = process.emitWarning;
   process.emitWarning = (warning, ...rest) => (String(warning).includes('SQLite') ? undefined : emit.call(process, warning, ...rest));
@@ -358,11 +368,14 @@ function status(items) {
   const state = loadState();
   for (const item of items) {
     const cover = existsSync(item.cover) ? 'cover ' : 'none  ';
-    const live = item.channel === 'youtube' ? (state.youtube[item.postId] ? `set on ${state.youtube[item.postId].videoId}` : 'not set') : 'set by hand in the app';
+    const live = item.channel === 'youtube'
+      ? (state.youtube[item.postId] ? `set on ${state.youtube[item.postId].videoId}` : 'new cover not set yet')
+      : 'live state unknown: the owner sets it in the app';
     console.log(`${item.channel.padEnd(9)} ${item.date.slice(0, 10)}  ${item.postId}  ${cover} ${live}  ${item.hook.slice(0, 50)}`);
   }
   const count = (channel) => items.filter((i) => i.channel === channel).length;
-  console.log(`thumbnails: ${count('instagram')} Reels and ${count('youtube')} Shorts published; ${items.filter((i) => existsSync(i.cover)).length} covers made.`);
+  const set = items.filter((i) => i.channel === 'youtube' && state.youtube[i.postId]).length;
+  console.log(`thumbnails: ${count('instagram')} Reels and ${count('youtube')} Shorts published; ${items.filter((i) => existsSync(i.cover)).length} covers made; ${set} Shorts set through the API (run verify to see them live). Reels: the owner sets their covers by hand from ig-pack; nothing here can read them live.`);
 }
 
 // ─── main ────────────────────────────────────────────────────────────────────
