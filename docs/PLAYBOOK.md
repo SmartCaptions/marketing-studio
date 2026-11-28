@@ -218,7 +218,7 @@ placeholder so smoke stays green on a clean clone.
 - Thumbnail: `node scripts/render-thumbnail.mjs --title "<hook>" --language he|en|ar --image <still|video> [--format portrait|landscape] --out <abs.jpg>`
   renders a Reel/Short cover (`ThumbnailPortrait`, 1080×1920, default) or its 16:9 YouTube variant
   (`Thumbnail`, 1280×720): the video's picture blurred as the ground, a sharp preview card of it, and the
-  hook on a caption plate; RTL for he/ar. A video gives its frame at 40% of its length (past the title card).
+  hook on a caption plate; RTL for he/ar. A video gives its clearest frame (most contrast) of five between 30% and 70% of its length.
   On the 9:16 cover everything sits inside the centre 4:5 band that the Instagram grid keeps; covers over 2 MB
   are refused. `scripts/thumbnails.mjs` (the thumbnail-owner agent's script) runs it over published posts.
 - Fallback behavior is part of the contract, not an error state: missing

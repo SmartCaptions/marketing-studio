@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 /**
  * thumbnails.mjs — the thumbnail-owner agent's one script: covers for every published
- * SmartCaptions Instagram Reel and YouTube Short, put live and checked live.
+ * SmartCaptions Instagram Reel and YouTube Short, put live and checked live. The cover rules
+ * (picture, format, hook) and the BrAInd columns read here are the contract in MarketingContentCreation
+ * docs/content-factory/contracts.md §7.
  *
  * Usage: node scripts/thumbnails.mjs <step> --posts <postiz-posts.json> [options]
  *
@@ -32,6 +34,7 @@ import {createServer} from 'node:http';
 import {homedir} from 'node:os';
 import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {pairShorts} from './lib/youtube-pairing.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const HOME = homedir();
@@ -131,7 +134,7 @@ const distance = (a, b) => [...a].filter((bit, i) => bit !== b[i]).length;
 const HQ_CROP = 'crop=480:270:0:45';
 
 async function download(url, file) {
-  const res = await fetch(url);
+  const res = await fetch(url, {signal: AbortSignal.timeout(60_000)});
   if (!res.ok) return false;
   writeFileSync(file, Buffer.from(await res.arrayBuffer()));
   return true;
@@ -163,25 +166,25 @@ async function accessToken() {
 }
 
 async function youtube(token, pathAndQuery) {
-  const res = await fetch(`https://www.googleapis.com/youtube/v3/${pathAndQuery}`, {headers: {Authorization: `Bearer ${token}`}});
+  const res = await fetch(`https://www.googleapis.com/youtube/v3/${pathAndQuery}`, {headers: {Authorization: `Bearer ${token}`}, signal: AbortSignal.timeout(60_000)});
   const body = await res.json();
   if (!res.ok) fail(`YouTube answered ${res.status} to ${pathAndQuery.split('?')[0]}: ${body.error?.message ?? 'no reason given'}`);
   return body;
 }
 
-/** title (marks stripped) → video id, for every upload on the signed-in channel */
+/** Every upload on the signed-in channel, with its title (marks stripped) */
 async function channelUploads(token) {
   const channel = await youtube(token, 'channels?part=contentDetails&mine=true');
   const uploads = channel.items?.[0]?.contentDetails?.relatedPlaylists?.uploads;
   if (!uploads) fail('the signed-in Google account has no YouTube channel.');
-  const byTitle = new Map();
+  const list = [];
   let page = '';
   do {
-    const list = await youtube(token, `playlistItems?part=snippet&maxResults=50&playlistId=${uploads}${page ? `&pageToken=${page}` : ''}`);
-    for (const item of list.items ?? []) byTitle.set(stripMarks(item.snippet.title), item.snippet.resourceId.videoId);
-    page = list.nextPageToken ?? '';
+    const answer = await youtube(token, `playlistItems?part=snippet&maxResults=50&playlistId=${uploads}${page ? `&pageToken=${page}` : ''}`);
+    for (const item of answer.items ?? []) list.push({videoId: item.snippet.resourceId.videoId, title: stripMarks(item.snippet.title)});
+    page = answer.nextPageToken ?? '';
   } while (page);
-  return byTitle;
+  return list;
 }
 
 async function auth() {
@@ -199,13 +202,19 @@ async function auth() {
   })}`;
   console.log(`Open this link in the browser signed in to the SmartCaptions YouTube channel and approve:\n${url}`);
   const code = await new Promise((done) => {
+    const timer = setTimeout(() => done({error: 'no answer within 15 minutes'}), 15 * 60_000);
     server.on('request', (req, res) => {
-      const got = new URL(req.url, redirect).searchParams.get('code');
-      res.end(got ? 'Signed in. You can close this tab.' : 'No code in this answer.');
-      if (got) done(got);
+      const params = new URL(req.url, redirect).searchParams;
+      const got = params.get('code');
+      const refused = params.get('error');
+      if (!got && !refused) return res.end('Waiting for Google\'s answer.');
+      res.end(got ? 'Signed in. You can close this tab.' : 'Sign-in was not approved. You can close this tab.');
+      clearTimeout(timer);
+      done(got ?? {error: refused});
     });
   });
   server.close();
+  if (typeof code !== 'string') fail(`YouTube sign-in did not finish (${code.error}); run auth again.`);
   const res = await fetch('https://oauth2.googleapis.com/token', {
     method: 'POST',
     body: new URLSearchParams({code, client_id: client.client_id, client_secret: client.client_secret, redirect_uri: redirect, grant_type: 'authorization_code'}),
@@ -227,7 +236,7 @@ function render(items) {
     try {
       execFileSync(process.execPath, [
         join(ROOT, 'scripts', 'render-thumbnail.mjs'),
-        '--title', item.hook || item.title,
+        '--title', item.hook,
         '--language', item.language,
         '--image', item.picture,
         '--format', FORMAT[item.channel],
@@ -246,16 +255,14 @@ async function applyYoutube(items) {
   const missing = shorts.filter((i) => !existsSync(i.cover));
   if (missing.length) fail(`${missing.length} Shorts have no cover yet; run render first.`);
   const token = await accessToken();
-  const byTitle = await channelUploads(token);
+  const {paired, ambiguous, unmatched} = pairShorts(shorts, await channelUploads(token));
   const state = loadState();
   const dry = argv.includes('--dry-run');
   mkdirSync(join(OUT, 'replaced'), {recursive: true});
-  for (const item of shorts) {
-    const videoId = byTitle.get(item.title);
-    if (!videoId) {
-      console.log(`unmatched  ${item.postId}  "${item.title}": no upload on the channel has this title`);
-      continue;
-    }
+  for (const postId of ambiguous) console.log(`ambiguous  ${postId}  another Short or upload has the same title; set this one by hand`);
+  for (const postId of unmatched) console.log(`unmatched  ${postId}  no upload on the channel has this title`);
+  for (const {postId, videoId} of paired) {
+    const item = shorts.find((s) => s.postId === postId);
     const done = state.youtube[item.postId];
     if (done?.videoId === videoId && done.coverHash === dhash(item.cover)) {
       console.log(`unchanged  ${videoId}  already carries this cover`);
@@ -267,8 +274,10 @@ async function applyYoutube(items) {
     }
     // Keep the thumbnail it replaces, so the change can be undone by hand
     const backup = join(OUT, 'replaced', `${videoId}.jpg`);
-    if (!existsSync(backup)) {
-      (await download(`https://i.ytimg.com/vi/${videoId}/maxresdefault.jpg`, backup)) || (await download(`https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`, backup));
+    const kept = existsSync(backup) || (await download(`https://i.ytimg.com/vi/${videoId}/maxresdefault.jpg`, backup)) || (await download(`https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`, backup));
+    if (!kept) {
+      console.log(`skipped    ${videoId}  its current thumbnail could not be saved first; try again later`);
+      continue;
     }
     const res = await fetch(`https://www.googleapis.com/upload/youtube/v3/thumbnails/set?videoId=${videoId}&uploadType=media`, {
       method: 'POST',

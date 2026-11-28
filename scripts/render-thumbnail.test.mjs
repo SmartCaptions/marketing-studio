@@ -27,7 +27,7 @@ const run = ({npxBody = 'printf x > "$4"', args, files = {}} = {}) => {
     for (const [name, content] of Object.entries(files)) writeFileSync(join(base, name), content);
     writeFileSync(
       join(bin, 'npx'),
-      `#!/bin/sh\necho "$3" > "${join(base, 'composition')}"\ncp "\${5#--props=}" "${join(base, 'seen.json')}"\n${npxBody}\n`,
+      `#!/bin/sh\necho "$3" > "${join(base, 'composition')}"\necho "$@" > "${join(base, 'argv')}"\ncp "\${5#--props=}" "${join(base, 'seen.json')}"\n${npxBody}\n`,
     );
     chmodSync(join(bin, 'npx'), 0o755);
     const out = join(base, 'out', 'cover.jpg');
@@ -41,6 +41,7 @@ const run = ({npxBody = 'printf x > "$4"', args, files = {}} = {}) => {
       result,
       outExists: existsSync(out),
       composition: read('composition')?.trim() ?? null,
+      argv: read('argv')?.trim() ?? null,
       seenProps: read('seen.json') ? JSON.parse(read('seen.json')) : null,
       leftovers: readdirSync(scratch).filter((name) => name.startsWith('render-thumbnail-')),
     };
@@ -56,8 +57,9 @@ const withStill = (...extra) => ({
 
 describe('render-thumbnail.mjs', () => {
   test('a still renders the 9:16 cover by default, with the still as a data URI', () => {
-    const {result, outExists, composition, seenProps, leftovers} = run(withStill());
+    const {result, outExists, composition, argv, seenProps, leftovers} = run(withStill());
     assert.equal(result.status, 0, result.stderr);
+    assert.match(argv, / --image-format=jpeg --jpeg-quality=88$/);
     assert.match(result.stdout, /render-thumbnail: written .*cover\.jpg/);
     assert.equal(outExists, true);
     assert.equal(composition, 'ThumbnailPortrait');
@@ -94,6 +96,8 @@ describe('render-thumbnail.mjs', () => {
     ['an unsupported image type', ['--title', 'Hi', '--language', 'en', '--image', '$BASE/still.gif', '--out', '$OUT'], /--image must be a still/],
     ['a video with no frames', ['--title', 'Hi', '--language', 'en', '--image', '$BASE/broken.mp4', '--out', '$OUT'], /could not take a frame from the video/],
     ['an unknown format', ['--title', 'Hi', '--language', 'en', '--image', '$BASE/still.png', '--format', 'square', '--out', '$OUT'], /--format must be portrait or landscape/],
+    ['a format named like an object property', ['--title', 'Hi', '--language', 'en', '--image', '$BASE/still.png', '--format', 'constructor', '--out', '$OUT'], /--format must be portrait or landscape/],
+    ['an output that is not .jpg or .png', ['--title', 'Hi', '--language', 'en', '--image', '$BASE/still.png', '--out', '$BASE/out/cover.gif'], /--out must end in \.jpg or \.png/],
   ];
   for (const [what, args, message] of refusals) {
     test(`${what} exits 1 with one sentence and writes nothing`, () => {
