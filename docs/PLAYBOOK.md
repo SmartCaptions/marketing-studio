@@ -215,8 +215,12 @@ placeholder so smoke stays green on a clean clone.
   `[cheerfully] ` tag, then `atempo` at the brand tempo (1.05) with the character timings divided by it.
   The with-timestamps alignment returns the tag as characters; they are dropped before
   words are built. These values are now read from `ttsSettings.he` in the brand JSON.
-- Thumbnail: `node scripts/render-thumbnail.mjs --title "<text>" --language he|en|ar --out <abs.png>`
-  renders a 1280×720 PNG via the `Thumbnail` Remotion composition. RTL layout for he/ar.
+- Thumbnail: `node scripts/render-thumbnail.mjs --title "<hook>" --language he|en|ar --image <still|video> [--format portrait|landscape] --out <abs.jpg>`
+  renders a Reel/Short cover (`ThumbnailPortrait`, 1080×1920, default) or its 16:9 YouTube variant
+  (`Thumbnail`, 1280×720): the video's picture blurred as the ground, a sharp preview card of it, and the
+  hook on a caption plate; RTL for he/ar. A video gives its frame at 40% of its length (past the title card).
+  On the 9:16 cover everything sits inside the centre 4:5 band that the Instagram grid keeps; covers over 2 MB
+  are refused. `scripts/thumbnails.mjs` (the thumbnail-owner agent's script) runs it over published posts.
 - Fallback behavior is part of the contract, not an error state: missing
   `ELEVENLABS_API_KEY` makes the feeder exit 2 with guidance and the video renders
   silent — that silent render is still a valid deliverable on a clean clone.
